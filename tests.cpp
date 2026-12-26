@@ -4,6 +4,7 @@
 #include <sstream>
 #include "frames.hpp"
 #include "settings.hpp"
+#include "report.hpp"
 #include "failures.hpp"
 #include <cstdio>
 int main(){
@@ -17,6 +18,9 @@ int main(){
     std::istringstream cfg("40 50 60 70 8 25"),invalid("80 40 95 70 0 25");
     if(readRules(cfg).gpu!=60||readRules(invalid).hold!=3)return 14;
     History high{{1000,{94}},{2000,{95}},{3000,{97}},{6000,{100}}};
+    std::ostringstream html;
+    report(html,high,Rules{},false);
+    if(!html.str().contains("Load incidents (1)")||!html.str().contains("<svg"))return 15;
     auto events=anomalies(high,Rules{});
     if(events.size()!=1||events.front().peak!=97||events.front().last!=3000)return 10;
     std::istringstream csvTrace("ProcessID,SwapChainAddress,FrameTime\n1,0x1,10\n1,0x1,40\n2,0x2,16\n");

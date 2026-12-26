@@ -4,6 +4,7 @@
 #include "imgui.h"
 #include "frames.hpp"
 #include "settings.hpp"
+#include "report.hpp"
 #include "failures.hpp"
 #include <cmath>
 #include <ctime>
@@ -387,6 +388,7 @@ inline void draw(HWND owner,Recorder& recorder){
             machine=true;page=0;
         }catch(const exception& e){serviceError=e.what();OpenPopup("Service history");}
     }
+    if(button(361,19,130,"HTML report")&&!data.empty())saveReport(owner,data,rules,machine);
     if(BeginPopup("Service history")){
         Text("   %s   ",serviceError.c_str());
         if(Button("Close"))CloseCurrentPopup();
