@@ -1,5 +1,5 @@
 #define NOMINMAX
-#include "store.hpp"
+#include "recorder.hpp"
 #include <cstdio>
 int main(){
     using namespace bb;
@@ -9,11 +9,19 @@ int main(){
     db.append({windowMs+2,{10,20,30,-1}});
     auto rows=db.read(windowMs+2);
     if(!db.read(1).empty()||rows.size()!=1||rows.front().value[2]!=30||rows.front().value[3]!=-1)return 3;
+    Recorder recorder(true);
+    History data;
+    unsigned version=0;
     Counters source;
     auto first=source.sample();
     Sleep(1100);
     auto s=source.sample();
+    recorder.refresh(data,version);
+    if(data.empty()||!recorder.storing())return 4;
+    recorder.toggle();
+    if(recorder.recording())return 5;
     for(auto x:s.value)printf("%.5f ",x);
     if(first.value[0]!=-1||s.value[0]<0||s.value[0]>100||s.value[1]<0||s.value[1]>100)return 2;
 }
+
 
