@@ -6,12 +6,13 @@
 #include <array>
 #include <chrono>
 #include <vector>
+#include "gpu.hpp"
 #pragma comment(lib,"pdh.lib")
 namespace bb {
 using namespace std::chrono;
 struct Sample {
     long long time{};
-    std::array<double,4> value{-1,-1,-1,-1};
+    std::array<double,10> value{-1,-1,-1,-1,-1,-1,-1,-1,-1,-1};
 };
 inline long long now(){
     return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
@@ -20,6 +21,7 @@ inline double utilization(ULONGLONG idle,ULONGLONG total){
     return !total||idle>total?-1:100.0*(total-idle)/total;
 }
 class Counters {
+    Graphics gpu;
     PDH_HQUERY query{};
     PDH_HCOUNTER disk{},net{};
     ULONGLONG idle{},total{};
@@ -43,6 +45,7 @@ class Counters {
 public:
     Counters(){
         if(PdhOpenQueryW(nullptr,0,&query)==ERROR_SUCCESS){
+            gpu.init(query);
             PdhAddEnglishCounterW(query,LR"(\PhysicalDisk(_Total)\Disk Bytes/sec)",0,&disk);
             PdhAddEnglishCounterW(query,LR"(\Network Interface(*)\Bytes Total/sec)",0,&net);
         }
@@ -65,9 +68,9 @@ public:
             if(disk&&PdhGetFormattedCounterValue(disk,PDH_FMT_DOUBLE,nullptr,&d)==ERROR_SUCCESS&&valid(d.CStatus))
                 result.value[2]=d.doubleValue/1048576;
             result.value[3]=network();
+            gpu.sample(result.value.data()+4);
         }
         return result;
     }
 };
 }
-

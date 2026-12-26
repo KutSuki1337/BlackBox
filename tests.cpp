@@ -8,18 +8,18 @@ int main(){
     if(utilization(25,100)!=75||utilization(0,0)!=-1||utilization(6,5)!=-1)return 1;
     Store db(L":memory:");
     db.append({1,{1,2,3,4}});
-    db.append({windowMs+2,{10,20,30,-1}});
+    db.append({windowMs+2,{10,20,30,-1,50,512,65,1234,555,4200}});
     auto rows=db.read(windowMs+2);
     if(!db.read(1).empty()||rows.size()!=1||rows.front().value[2]!=30||rows.front().value[3]!=-1)return 3;
     std::ostringstream result;
     csv(result,rows,0);
-    if(!result.str().ends_with("1800002,10.000000,20.000000,30.000000,\r\n"))return 6;
+    if(!result.str().ends_with("1800002,10.000000,20.000000,30.000000,,50.000000,512.000000,65.000000,1234.000000,555.000000,4200.000000\r\n"))return 6;
     Recorder recorder(true);
     History data;
     unsigned version=0;
     Counters source;
     auto first=source.sample();
-    Sleep(1100);
+    Sleep(1300);
     auto s=source.sample();
     recorder.refresh(data,version);
     if(data.empty()||!recorder.storing())return 4;
@@ -28,6 +28,3 @@ int main(){
     for(auto x:s.value)printf("%.5f ",x);
     if(first.value[0]!=-1||s.value[0]<0||s.value[0]>100||s.value[1]<0||s.value[1]>100)return 2;
 }
-
-
-

@@ -73,7 +73,7 @@ struct Stats {
     }
 };
 inline void curve(const History& data,int id,long long end,int seconds,double top,float x,float y,float w,float h){
-    auto c=colors[id];
+    auto c=colors[id%4];
     auto fade=(c&0xffffff)|0x44000000;
     auto clear=c&0xffffff;
     long long start=end-seconds*1000LL,last=0;
@@ -100,6 +100,25 @@ inline void curve(const History& data,int id,long long end,int seconds,double to
     if(last)dl->AddCircleFilled(prev,3,c);
     dl->PopClipRect();
 }
+inline void hardware(const History& data,long long end,float W){
+    constexpr const char* title[]={"GPU engine","Dedicated VRAM","GPU temperature","GPU clock","Memory clock","CPU frequency"};
+    constexpr const char* units[]={"%","MiB","C","MHz","MHz","MHz"};
+    float w=(W-80)/3;
+    for(int i=0;i<6;i++){
+        float x=26+(w+14)*(i%3),y=135+(i/3)*204;
+        box(x,y,w,190);
+        text(x+17,y+15,title[i],white,bold);
+        text(x+w-16,y+18,units[i],soft,body,true);
+        double value=data.empty()?-1:data.back().value[i+4];
+        text(x+17,y+48,number(value),colors[i%4],big);
+        double peak=-1;
+        for(auto& row:data)if(row.time>=end-300000)peak=max(peak,row.value[i+4]);
+        if(peak>=0)curve(data,i+4,end,300,max(1.,peak*1.1),x+18,y+96,w-36,57);
+        text(x+17,y+161,peak<0?"Unavailable from driver":"5 min peak   "+number(peak),soft,captionFont);
+    }
+    text(28,548,"First hardware adapter    /    busiest GPU engine    /    driver-reported sensors",soft);
+}
+inline int page=0;
 inline void draw(HWND owner,Recorder& recorder){
     static History data;
     static unsigned revision=0;
@@ -128,8 +147,10 @@ inline void draw(HWND owner,Recorder& recorder){
     if(button(W-237,19,88,live?"Pause":"Resume"))recorder.toggle();
     if(button(W-139,19,113,"Export CSV")&&!data.empty())exportWindow(owner,data,start);
     dl->AddLine({0,72},{W,72},border);
-    text(26,90,"System overview",white,bold);
-    text(W-26,94,"Local time   /   "+stamp(end),soft,body,true);
+    constexpr const char* pages[]={"Overview","Hardware"};
+    for(int i=0;i<int(std::size(pages));i++)if(button(26+111.f*i,84,104,pages[i],page==i))page=i;
+    if(page==1){hardware(data,end,W);End();return;}
+    text(W-26,94,stamp(end),soft,body,true);
     float card=(W-94)/4;
     for(int i=0;i<4;i++){
         float x=26+i*(card+14);
@@ -190,5 +211,3 @@ inline void draw(HWND owner,Recorder& recorder){
     End();
 }
 }
-
-

@@ -7,7 +7,7 @@
 namespace bb {
 inline void csv(std::ostream& out,const History& rows,long long from){
     out.imbue(std::locale::classic());
-    out<<"unix_ms,cpu_percent,physical_memory_percent,disk_MiB_s,network_MiB_s\r\n";
+    out<<"unix_ms,cpu_percent,physical_memory_percent,disk_MiB_s,network_MiB_s,gpu_percent,vram_MiB,gpu_C,gpu_MHz,memory_MHz,cpu_MHz\r\n";
     for(auto& row:rows)if(row.time>=from){
         out<<row.time;
         for(auto v:row.value){

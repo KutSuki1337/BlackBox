@@ -47,18 +47,19 @@ public:
             if(sqlite3_open16(file.c_str(),&db)!=SQLITE_OK)throw std::runtime_error("Cannot open history");
             sqlite3_busy_timeout(db,500);
             exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;"
-                 "CREATE TABLE IF NOT EXISTS samples(t INTEGER PRIMARY KEY,cpu REAL,ram REAL,disk REAL,net REAL);");
+                 "CREATE TABLE IF NOT EXISTS samples(t INTEGER PRIMARY KEY,cpu REAL,ram REAL,disk REAL,net REAL);"
+                 "CREATE TABLE IF NOT EXISTS hardware(t INTEGER PRIMARY KEY REFERENCES samples(t) ON DELETE CASCADE,gpu REAL,vram REAL,temp REAL,core REAL,mem REAL,cpu_mhz REAL);PRAGMA foreign_keys=ON;");
         }catch(...){sqlite3_close(db);throw;}
     }
     Store(const Store&)=delete;
     ~Store(){sqlite3_close(db);}
     History read(long long time){
         History h;
-        Query st(db,"SELECT * FROM samples WHERE t>=? AND t<=? ORDER BY t DESC LIMIT 1800",time-windowMs);
+        Query st(db,"SELECT * FROM samples LEFT JOIN hardware USING(t) WHERE samples.t>=? AND samples.t<=? ORDER BY samples.t DESC LIMIT 1800",time-windowMs);
         sqlite3_bind_int64(st.q,2,time);
         while(st.step()==SQLITE_ROW){
             Sample s{sqlite3_column_int64(st.q,0)};
-            for(int i=0;i<4;i++)s.value[i]=sqlite3_column_double(st.q,i+1);
+            for(int i=0;i<10;i++)if(sqlite3_column_type(st.q,i+1)!=SQLITE_NULL)s.value[i]=sqlite3_column_double(st.q,i+1);
             h.push_front(s);
         }
         return h;
@@ -67,6 +68,9 @@ public:
         Query add(db,"INSERT OR REPLACE INTO samples VALUES(?,?,?,?,?)",s.time);
         for(int i=0;i<4;i++)sqlite3_bind_double(add.q,i+2,s.value[i]);
         add.step();
+        Query gpu(db,"INSERT OR REPLACE INTO hardware VALUES(?,?,?,?,?,?,?)",s.time);
+        for(int i=0;i<6;i++)sqlite3_bind_double(gpu.q,i+2,s.value[i+4]);
+        gpu.step();
         Query trim(db,"DELETE FROM samples WHERE t<?",s.time-windowMs);
         trim.step();
     }
