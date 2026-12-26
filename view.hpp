@@ -24,7 +24,7 @@ inline ImFont *body,*bold,*big,*captionFont;
 inline void theme(){
     auto& io=GetIO();io.IniFilename=nullptr;
     auto font=[&](const char* name,float px){
-        auto f=io.Fonts->AddFontFromFileTTF(name,px);
+        auto f=io.Fonts->AddFontFromFileTTF(name,px,nullptr,io.Fonts->GetGlyphRangesCyrillic());
         return f?f:io.Fonts->AddFontDefault();
     };
     body=font("C:/Windows/Fonts/segoeui.ttf",17);
