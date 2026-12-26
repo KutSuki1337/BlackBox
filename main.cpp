@@ -36,7 +36,7 @@ int WINAPI WinMain(HINSTANCE,HINSTANCE,LPSTR args,int)
     //ImGui_ImplWin32_EnableDpiAwareness();
     WNDCLASSEXW wc = { sizeof(wc), CS_CLASSDC, WndProc, 0L, 0L, GetModuleHandle(nullptr), nullptr, nullptr, nullptr, nullptr, L"BlackBoxMain", nullptr };
     ::RegisterClassExW(&wc);
-    HWND hwnd = ::CreateWindowW(wc.lpszClassName, L"BlackBox 0.1.0 - Windows performance recorder", WS_OVERLAPPEDWINDOW, 100, 100, 1170, 780, nullptr, nullptr, wc.hInstance, nullptr);
+    HWND hwnd = ::CreateWindowW(wc.lpszClassName, L"BlackBox 1.0.0 - Windows performance recorder", WS_OVERLAPPEDWINDOW, 100, 100, 1170, 780, nullptr, nullptr, wc.hInstance, nullptr);
 
     // Initialize Direct3D
     if (!CreateDeviceD3D(hwnd))

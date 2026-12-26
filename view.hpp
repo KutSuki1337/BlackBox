@@ -465,7 +465,7 @@ inline void draw(HWND owner,Recorder& recorder){
     }
     text(split+20,515,stat.count?"Peak at "+stamp(stat.peakAt):"No valid samples",soft,captionFont);
     text(26,H-39,machine?"Service snapshot   /   local process and latency views stay live":recorder.storing()?"Local SQLite   /   30 min retention":"Memory only   /   storage unavailable",soft,captionFont);
-    text(W-26,H-39,"1 s interval    /    Windows "+to_string(sizeof(void*)*8)+"-bit    /    v0.1.0",soft,captionFont,true);
+    text(W-26,H-39,"1 s interval    /    Windows "+to_string(sizeof(void*)*8)+"-bit    /    v1.0.0",soft,captionFont,true);
     End();
 }
 }
