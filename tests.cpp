@@ -2,10 +2,17 @@
 #include "recorder.hpp"
 #include "export.hpp"
 #include <sstream>
+#include "trace.hpp"
 #include <cstdio>
 int main(){
     using namespace bb;
     if(utilization(25,100)!=75||utilization(0,0)!=-1||utilization(6,5)!=-1)return 1;
+    Stream stream;
+    stream.present(10000);stream.present(210000);
+    if(stream.intervals.size()!=1||stream.intervals.back()!=20)return 8;
+    Trace trace;
+    trace.start(L"Z:\\BlackBox-missing.etl");
+    if(!trace.error())return 9;
     Store db(L":memory:");
     db.append({1,{1,2,3,4}});
     db.append({windowMs+2,{10,20,30,-1,50,512,65,1234,555,4200}});

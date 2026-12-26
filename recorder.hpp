@@ -10,6 +10,7 @@ namespace bb {
 class Recorder {
     std::mutex lock;
     History h;
+    std::deque<std::array<double,3>> delays;
     std::vector<Task> tasks;
     std::atomic<bool> paused{},persistent{};
     std::atomic<unsigned> revision{};
@@ -42,6 +43,8 @@ class Recorder {
                 }
                 std::lock_guard guard(lock);
                 if(!h.empty()&&h.back().time>s.time)h.clear();
+                delays.push_back(counters.delay);
+                if(delays.size()>300)delays.pop_front();
                 tasks=std::move(current);
                 h.push_back(s);
                 while(h.size()>1800||h.front().time<s.time-windowMs)h.pop_front();
@@ -52,6 +55,7 @@ class Recorder {
     }
 public:
     explicit Recorder(bool temporary=false):worker([this,temporary](std::stop_token st){run(st,temporary);}){}
+    auto latency(){std::lock_guard guard(lock);return delays;}
     bool recording()const{return !paused;}
     bool storing()const{return persistent;}
     void toggle(){paused=!paused;}

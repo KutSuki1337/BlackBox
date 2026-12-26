@@ -23,7 +23,7 @@ inline double utilization(ULONGLONG idle,ULONGLONG total){
 class Counters {
     Graphics gpu;
     PDH_HQUERY query{};
-    PDH_HCOUNTER disk{},net{};
+    PDH_HCOUNTER disk{},net{},latency[3]{};
     ULONGLONG idle{},total{};
     static ULONGLONG ticks(FILETIME t){
         return (ULONGLONG(t.dwHighDateTime)<<32)|t.dwLowDateTime;
@@ -46,12 +46,16 @@ public:
     Counters(){
         if(PdhOpenQueryW(nullptr,0,&query)==ERROR_SUCCESS){
             gpu.init(query);
+            PdhAddEnglishCounterW(query,LR"(\Processor(_Total)\% DPC Time)",0,&latency[0]);
+            PdhAddEnglishCounterW(query,LR"(\Processor(_Total)\% Interrupt Time)",0,&latency[1]);
+            PdhAddEnglishCounterW(query,LR"(\PhysicalDisk(_Total)\Avg. Disk sec/Transfer)",0,&latency[2]);
             PdhAddEnglishCounterW(query,LR"(\PhysicalDisk(_Total)\Disk Bytes/sec)",0,&disk);
             PdhAddEnglishCounterW(query,LR"(\Network Interface(*)\Bytes Total/sec)",0,&net);
         }
     }
     Counters(const Counters&)=delete;
     ~Counters(){if(query)PdhCloseQuery(query);}
+    std::array<double,3> delay{-1,-1,-1};
     Sample sample(){
         Sample result{now()};
         FILETIME i,k,u;
@@ -69,6 +73,11 @@ public:
                 result.value[2]=d.doubleValue/1048576;
             result.value[3]=network();
             gpu.sample(result.value.data()+4);
+            for(int i=0;i<3;i++){
+                PDH_FMT_COUNTERVALUE val{};
+                delay[i]=latency[i]&&!PdhGetFormattedCounterValue(latency[i],PDH_FMT_DOUBLE,nullptr,&val)&&val.CStatus<=1
+                    ?val.doubleValue*(i==2?1000:1):-1;
+            }
         }
         return result;
     }

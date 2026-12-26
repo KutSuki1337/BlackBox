@@ -2,6 +2,7 @@
 #include "recorder.hpp"
 #include "export.hpp"
 #include "imgui.h"
+#include "trace.hpp"
 #include <cmath>
 #include <ctime>
 #include <format>
@@ -153,6 +154,46 @@ inline void processes(vector<Task>& tasks,float W,float H){
     }
     text(26,H-36,"Working set and process I/O include cached operations. Restricted values appear as --.",soft,captionFont);
 }
+inline Trace trace;
+inline void latencyPane(Recorder& recorder,float W,float H){
+    auto rows=recorder.latency();
+    float width=(W-80)/3;
+    for(int i=0;i<3;++i){
+        float x=26+i*(width+14);
+        box(x,140,width,145);
+        text(x+18,158,array{"DPC time","Interrupt time","Disk transfer"}[i],white,bold);
+        double peak=-1;
+        for(auto& row:rows)peak=max(peak,row[i]);
+        string suffix=i==2?" ms":" %";
+        text(x+18,193,number(rows.empty()?-1:rows.back()[i])+suffix,colors[i],big);
+        text(x+18,247,"Peak   "+number(peak)+suffix,soft);
+    }
+    text(26,299,"CPU time spent servicing interrupts and deferred calls, plus average disk transfer latency. Peaks cover up to 300 samples.",soft);
+    box(26,342,W-52,235);
+    text(46,362,"DXGI event tracing",white,bold);
+    bool active=trace.running();
+    if(button(46,402,145,active?"Stop capture":"Start live ETW",active)){
+        if(active)trace.stop();else trace.start();
+    }
+    if(button(202,402,120,"Open ETL")){
+        wchar_t file[32768]{};
+        OPENFILENAMEW dialog{sizeof(dialog)};
+        dialog.hwndOwner=GetActiveWindow();dialog.lpstrFilter=L"ETW trace\0*.etl\0";
+        dialog.lpstrFile=file;dialog.nMaxFile=32768;
+        dialog.Flags=OFN_FILEMUSTEXIST|OFN_NOCHANGEDIR;
+        if(GetOpenFileNameW(&dialog))trace.start(file);
+    }
+    auto err=trace.error();
+    text(345,410,err==5?"Access denied. Use an ETL file or start with ETW permissions.":err?"ETW error "+to_string(err):active?"Capturing DXGI Present events":"Ready for a live session or an ETL file",err?orange:soft);
+    text(46,457,"Present call duration by process    /    lost events "+to_string(trace.dropped()),soft);
+    auto streams=trace.snapshot();
+    sort(streams.begin(),streams.end(),[](auto& a,auto& b){return a.calls.size()>b.calls.size();});
+    int j=0;
+    for(auto& s:streams)if(!s.calls.empty()&&j<3){
+        text(46,485+25.f*j++,format("PID {}      {} calls      last {:.2f} ms      peak {:.2f} ms",s.pid,s.calls.size(),s.calls.back(),*max_element(s.calls.begin(),s.calls.end())));
+    }
+    if(!j)text(46,493,"No paired Present calls in this trace.",soft);
+}
 inline int page=0;
 inline void draw(HWND owner,Recorder& recorder){
     static History data;
@@ -183,8 +224,9 @@ inline void draw(HWND owner,Recorder& recorder){
     if(button(W-237,19,88,live?"Pause":"Resume"))recorder.toggle();
     if(button(W-139,19,113,"Export CSV")&&!data.empty())exportWindow(owner,data,start);
     dl->AddLine({0,72},{W,72},border);
-    constexpr const char* pages[]={"Overview","Hardware","Processes"};
+    constexpr const char* pages[]={"Overview","Hardware","Processes","Latency"};
     for(int i=0;i<int(std::size(pages));i++)if(button(26+111.f*i,84,104,pages[i],page==i))page=i;
+    if(page==3){latencyPane(recorder,W,H);End();return;}
     if(page==2){processes(tasks,W,H);End();return;}
     if(page==1){hardware(data,end,W);End();return;}
     text(W-26,94,stamp(end),soft,body,true);
