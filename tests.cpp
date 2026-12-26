@@ -1,5 +1,7 @@
 #define NOMINMAX
 #include "recorder.hpp"
+#include "export.hpp"
+#include <sstream>
 #include <cstdio>
 int main(){
     using namespace bb;
@@ -9,6 +11,9 @@ int main(){
     db.append({windowMs+2,{10,20,30,-1}});
     auto rows=db.read(windowMs+2);
     if(!db.read(1).empty()||rows.size()!=1||rows.front().value[2]!=30||rows.front().value[3]!=-1)return 3;
+    std::ostringstream result;
+    csv(result,rows,0);
+    if(!result.str().ends_with("1800002,10.000000,20.000000,30.000000,\r\n"))return 6;
     Recorder recorder(true);
     History data;
     unsigned version=0;
@@ -23,5 +28,6 @@ int main(){
     for(auto x:s.value)printf("%.5f ",x);
     if(first.value[0]!=-1||s.value[0]<0||s.value[0]>100||s.value[1]<0||s.value[1]>100)return 2;
 }
+
 
 

@@ -1,5 +1,6 @@
 #pragma once
 #include "recorder.hpp"
+#include "export.hpp"
 #include "imgui.h"
 #include <cmath>
 #include <ctime>
@@ -117,6 +118,7 @@ inline void draw(HWND owner,Recorder& recorder){
     dl->AddCircleFilled({W-359,36},4,live?colors[3]:orange);
     text(W-347,27,live?"Recording":"Paused",live?colors[3]:orange);
     if(button(W-237,19,88,live?"Pause":"Resume"))recorder.toggle();
+    if(button(W-139,19,113,"Export CSV")&&!data.empty())exportWindow(owner,data,start);
     dl->AddLine({0,72},{W,72},border);
     text(26,90,"System overview",white,bold);
     text(W-26,94,"Local time   /   "+stamp(end),soft,body,true);
@@ -180,3 +182,4 @@ inline void draw(HWND owner,Recorder& recorder){
     End();
 }
 }
+
