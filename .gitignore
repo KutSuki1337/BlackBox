@@ -1,0 +1,7 @@
+build*/
+.vs/
+imgui.ini
+*.csv
+*.user
+*.log
+*.zip
