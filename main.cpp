@@ -64,6 +64,7 @@ int WINAPI WinMain(HINSTANCE,HINSTANCE,LPSTR args,int)
     ImVec4 clear_color{};
     if(!smoke)ui::rules=bb::loadRules();
     bb::Recorder recorder(smoke);
+    int testPage=0;
     // Main loop
     bool done = false;
     while (!done)
@@ -103,6 +104,7 @@ int WINAPI WinMain(HINSTANCE,HINSTANCE,LPSTR args,int)
         ImGui_ImplWin32_NewFrame();
         ImGui::NewFrame();
 
+        if(smoke)ui::page=testPage;
         ui::draw(hwnd,recorder);
         // Rendering
         ImGui::Render();
@@ -110,7 +112,7 @@ int WINAPI WinMain(HINSTANCE,HINSTANCE,LPSTR args,int)
         g_pd3dDeviceContext->OMSetRenderTargets(1, &g_mainRenderTargetView, nullptr);
         g_pd3dDeviceContext->ClearRenderTargetView(g_mainRenderTargetView, clear_color_with_alpha);
         ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
-        if (smoke) done = true;
+        if (smoke && ++testPage==8) done = true;
 
         ::Sleep(22);
         // Present
