@@ -1,5 +1,6 @@
 #pragma once
 #include "store.hpp"
+#include "processes.hpp"
 #include <mutex>
 #include <thread>
 #include <atomic>
@@ -9,6 +10,7 @@ namespace bb {
 class Recorder {
     std::mutex lock;
     History h;
+    std::vector<Task> tasks;
     std::atomic<bool> paused{},persistent{};
     std::atomic<unsigned> revision{};
     std::jthread worker;
@@ -23,6 +25,7 @@ class Recorder {
             persistent=true;
         }catch(...){db.reset();}
         Counters counters;
+        Processes processes;
         std::condition_variable_any timer;
         std::mutex sleepMutex;
         std::unique_lock sleeper(sleepMutex);
@@ -31,6 +34,7 @@ class Recorder {
             auto deadline=steady_clock::now()+seconds(1);
             if(!paused){
                 Sample s=counters.sample();
+                auto current=processes.sample();
                 if(priming){s.value[0]=s.value[2]=s.value[3]=-1;priming=false;}
                 if(db){
                     try{db->append(s);}
@@ -38,6 +42,7 @@ class Recorder {
                 }
                 std::lock_guard guard(lock);
                 if(!h.empty()&&h.back().time>s.time)h.clear();
+                tasks=std::move(current);
                 h.push_back(s);
                 while(h.size()>1800||h.front().time<s.time-windowMs)h.pop_front();
                 ++revision;
@@ -50,9 +55,10 @@ public:
     bool recording()const{return !paused;}
     bool storing()const{return persistent;}
     void toggle(){paused=!paused;}
-    void refresh(History& copy,unsigned& version){
+    void refresh(History& copy,unsigned& version,std::vector<Task>* list=nullptr){
         if(version==revision.load())return;
         std::lock_guard guard(lock);
+        if(list)*list=tasks;
         copy=h;version=revision.load();
     }
 };

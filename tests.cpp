@@ -21,7 +21,9 @@ int main(){
     auto first=source.sample();
     Sleep(1300);
     auto s=source.sample();
-    recorder.refresh(data,version);
+    std::vector<Task> list;
+    recorder.refresh(data,version,&list);
+    if(std::none_of(list.begin(),list.end(),[](const auto& t){return t.pid==GetCurrentProcessId();}))return 7;
     if(data.empty()||!recorder.storing())return 4;
     recorder.toggle();
     if(recorder.recording())return 5;

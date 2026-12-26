@@ -28,7 +28,7 @@ inline void theme(){
     big=font("C:/Windows/Fonts/seguisb.ttf",32);
     captionFont=font("C:/Windows/Fonts/segoeui.ttf",15);
     auto& s=GetStyle();
-    s.WindowPadding={0,0};s.WindowBorderSize=0;
+    s.CellPadding={8,6};s.FramePadding={10,6};s.FrameRounding=6;s.WindowPadding={0,0};s.WindowBorderSize=0;
     s.Colors[ImGuiCol_WindowBg]=ColorConvertU32ToFloat4(bg);
     s.Colors[ImGuiCol_PopupBg]=ColorConvertU32ToFloat4(panel);
     s.PopupRounding=6;
@@ -118,12 +118,48 @@ inline void hardware(const History& data,long long end,float W){
     }
     text(28,548,"First hardware adapter    /    busiest GPU engine    /    driver-reported sensors",soft);
 }
+inline bool containsName(const string& a,const string& b){
+    return search(a.begin(),a.end(),b.begin(),b.end(),[](unsigned char x,unsigned char y){return tolower(x)==tolower(y);})!=a.end();
+}
+inline void processes(vector<Task>& tasks,float W,float H){
+    static char search[128]{};
+    static int order=0;
+    SetCursorScreenPos({26,144});SetNextItemWidth(240);
+    InputTextWithHint("##find","Filter by name or PID",search,sizeof search);
+    SameLine(290);SetNextItemWidth(160);
+    Combo("Sort by",&order,"CPU\0Memory\0Read\0Write\0Threads\0");
+    auto key=[](const Task& t)->double{
+        switch(order){case 1:return t.ram;case 2:return t.read;case 3:return t.write;case 4:return t.threads;default:return t.cpu;}
+    };
+    if(!is_sorted(tasks.begin(),tasks.end(),[&](auto& a,auto& b){return key(a)>key(b);}))
+        stable_sort(tasks.begin(),tasks.end(),[&](auto& a,auto& b){return key(a)>key(b);});
+    text(W-26,147,to_string(tasks.size())+" processes   /   last sample",soft,body,true);
+    SetCursorScreenPos({26,190});
+    if(BeginTable("tasks",8,ImGuiTableFlags_RowBg|ImGuiTableFlags_ScrollY|ImGuiTableFlags_Resizable,{W-52,H-245})){
+        TableSetupScrollFreeze(0,1);
+        TableSetupColumn("Process",ImGuiTableColumnFlags_WidthStretch,2.4f);
+        for(auto col:{"PID","CPU %","RAM MiB","Read MiB/s","Write MiB/s","Threads","Handles"})TableSetupColumn(col,ImGuiTableColumnFlags_WidthStretch,1);
+        TableHeadersRow();
+        for(auto& t:tasks){
+            if(*search&&!strstr(to_string(t.pid).c_str(),search)&&!containsName(t.name,search))continue;
+            TableNextColumn();TextUnformatted(t.name.c_str());
+            if(IsItemHovered())SetTooltip("%s",t.name.c_str());
+            TableNextColumn();Text("%lu",t.pid);
+            for(double d:{t.cpu,t.ram,t.read,t.write}){TableNextColumn();TextUnformatted(number(d).c_str());}
+            TableNextColumn();Text("%lu",t.threads);
+            TableNextColumn();TextUnformatted(t.handles?to_string(t.handles).c_str():"--");
+        }
+        EndTable();
+    }
+    text(26,H-36,"Working set and process I/O include cached operations. Restricted values appear as --.",soft,captionFont);
+}
 inline int page=0;
 inline void draw(HWND owner,Recorder& recorder){
     static History data;
     static unsigned revision=0;
     static int id=0,span=60;
-    recorder.refresh(data,revision);
+    static vector<Task> tasks;
+    recorder.refresh(data,revision,&tasks);
     auto size=GetIO().DisplaySize;
     SetNextWindowPos({0,0});SetNextWindowSize(size);
     Begin("BlackBox",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoScrollWithMouse);
@@ -147,8 +183,9 @@ inline void draw(HWND owner,Recorder& recorder){
     if(button(W-237,19,88,live?"Pause":"Resume"))recorder.toggle();
     if(button(W-139,19,113,"Export CSV")&&!data.empty())exportWindow(owner,data,start);
     dl->AddLine({0,72},{W,72},border);
-    constexpr const char* pages[]={"Overview","Hardware"};
+    constexpr const char* pages[]={"Overview","Hardware","Processes"};
     for(int i=0;i<int(std::size(pages));i++)if(button(26+111.f*i,84,104,pages[i],page==i))page=i;
+    if(page==2){processes(tasks,W,H);End();return;}
     if(page==1){hardware(data,end,W);End();return;}
     text(W-26,94,stamp(end),soft,body,true);
     float card=(W-94)/4;
