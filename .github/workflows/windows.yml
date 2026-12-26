@@ -2,7 +2,7 @@ name: Windows
 on:
   push:
     branches: [main]
-    paths: ['CMakeLists.txt', '**.cpp', '**.hpp', 'README.md', 'RELEASE.md', '.github/workflows/**']
+    paths: ['CMakeLists.txt', '**.cpp', '**.hpp', 'Service.ps1', 'README.md', 'RELEASE.md', '.github/workflows/**']
     tags: ['v*']
   pull_request:
   workflow_dispatch:
@@ -21,9 +21,22 @@ jobs:
       - run: cmake -S . -B build -A ${{ matrix.platform }}
       - run: cmake --build build --config Release --parallel
       - run: ctest --test-dir build -C Release --output-on-failure
+      - name: Exercise Windows service on the hosted runner
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        run: |
+          Copy-Item Service.ps1 build/Release/
+          ./build/Release/Service.ps1 Install
+          try {
+            Start-Sleep -Seconds 5
+            if ((Get-Service BlackBoxRecorder).Status -ne 'Running') { throw 'Service stopped' }
+            if (!(Test-Path "$env:ProgramData/BlackBoxRecorder/system.sqlite3")) { throw 'No database' }
+          } finally {
+            ./build/Release/Service.ps1 Remove
+          }
       - shell: pwsh
         run: |
-          Compress-Archive -Path build/Release/BlackBox.exe,README.md,LICENSE,IMGUI-LICENSE.txt -DestinationPath BlackBox-${{ matrix.arch }}.zip
+          Compress-Archive -Path build/Release/BlackBox.exe,build/Release/BlackBoxService.exe,Service.ps1,README.md,LICENSE,IMGUI-LICENSE.txt -DestinationPath BlackBox-${{ matrix.arch }}.zip
       - uses: actions/upload-artifact@v7
         with:
           name: BlackBox-${{ matrix.arch }}
@@ -47,4 +60,3 @@ jobs:
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$version" = "$GITHUB_REF_NAME"; fi
           sha256sum BlackBox-x64.zip BlackBox-x86.zip > SHA256SUMS.txt
           gh release create "$version" --target "$GITHUB_SHA" --title "BlackBox $version for Windows" --notes-file RELEASE.md BlackBox-*.zip SHA256SUMS.txt
-
