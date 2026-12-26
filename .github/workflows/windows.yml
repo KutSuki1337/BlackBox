@@ -46,7 +46,7 @@ jobs:
           path: BlackBox-*.zip
   release:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release: publish v'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -61,5 +61,6 @@ jobs:
           version=$(sed -nE 's/^project\(BlackBox VERSION ([0-9.]+) .*/v\1/p' CMakeLists.txt)
           test -n "$version"
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$version" = "$GITHUB_REF_NAME"; fi
+          if [[ "$GITHUB_REF_TYPE" == branch ]]; then test "$(git log -1 --format=%s)" = "release: publish $version"; fi
           sha256sum BlackBox-x64.zip BlackBox-x86.zip > SHA256SUMS.txt
           gh release create "$version" --target "$GITHUB_SHA" --title "BlackBox $version for Windows" --notes-file RELEASE.md BlackBox-*.zip SHA256SUMS.txt
