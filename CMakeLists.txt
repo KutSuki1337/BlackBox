@@ -17,3 +17,5 @@ enable_testing()
 add_test(NAME first_frame COMMAND BlackBox --smoke-test)
 set_tests_properties(first_frame PROPERTIES TIMEOUT 20)
 
+add_executable(check_counters tests.cpp)
+add_test(NAME counters COMMAND check_counters)
