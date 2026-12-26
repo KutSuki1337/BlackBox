@@ -3,6 +3,7 @@
 #include "export.hpp"
 #include "imgui.h"
 #include "trace.hpp"
+#include "analysis.hpp"
 #include <cmath>
 #include <ctime>
 #include <format>
@@ -194,6 +195,31 @@ inline void latencyPane(Recorder& recorder,float W,float H){
     }
     if(!j)text(46,493,"No paired Present calls in this trace.",soft);
 }
+inline Rules rules;
+inline string reason(int metric){
+    switch(metric){case 0:return "CPU saturation";case 1:return "Memory pressure";case 4:return "GPU saturation";default:return "GPU temperature";}
+}
+inline void incidents(const History& data,float W,float H){
+    auto events=anomalies(data,rules);
+    text(26,144,"Load incidents",white,bold);
+    text(W-26,147,to_string(events.size())+" episodes   /   last 30 min",soft,body,true);
+    text(26,181,format("At least {} consecutive samples     CPU {}%     RAM {}%     GPU {}%     GPU temperature {} C",rules.hold,rules.cpu,rules.ram,rules.gpu,rules.temp),soft);
+    SetCursorScreenPos({26,226});
+    if(BeginTable("incidents",5,ImGuiTableFlags_RowBg|ImGuiTableFlags_ScrollY,{W-52,H-276})){
+        TableSetupScrollFreeze(0,1);
+        for(auto name:{"Metric","Start","Last sample","Duration","Peak"})TableSetupColumn(name);
+        TableHeadersRow();
+        for(auto& e:events){
+            TableNextColumn();TextColored(ColorConvertU32ToFloat4(orange),"%s",reason(e.metric).c_str());
+            TableNextColumn();TextUnformatted(stamp(e.first).c_str());
+            TableNextColumn();TextUnformatted(stamp(e.last).c_str());
+            TableNextColumn();Text("%.1f s",(e.last-e.first)/1000.);
+            TableNextColumn();Text("%.1f %s",e.peak,e.metric==6?"C":"%");
+        }
+        EndTable();
+    }
+    if(events.empty())text(38,292,"No sustained threshold crossings in the recorded history.",soft);
+}
 inline int page=0;
 inline void draw(HWND owner,Recorder& recorder){
     static History data;
@@ -224,8 +250,9 @@ inline void draw(HWND owner,Recorder& recorder){
     if(button(W-237,19,88,live?"Pause":"Resume"))recorder.toggle();
     if(button(W-139,19,113,"Export CSV")&&!data.empty())exportWindow(owner,data,start);
     dl->AddLine({0,72},{W,72},border);
-    constexpr const char* pages[]={"Overview","Hardware","Processes","Latency"};
+    constexpr const char* pages[]={"Overview","Hardware","Processes","Latency","Incidents"};
     for(int i=0;i<int(std::size(pages));i++)if(button(26+111.f*i,84,104,pages[i],page==i))page=i;
+    if(page==4){incidents(data,W,H);End();return;}
     if(page==3){latencyPane(recorder,W,H);End();return;}
     if(page==2){processes(tasks,W,H);End();return;}
     if(page==1){hardware(data,end,W);End();return;}

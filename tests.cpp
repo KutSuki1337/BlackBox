@@ -3,10 +3,14 @@
 #include "export.hpp"
 #include <sstream>
 #include "trace.hpp"
+#include "analysis.hpp"
 #include <cstdio>
 int main(){
     using namespace bb;
     if(utilization(25,100)!=75||utilization(0,0)!=-1||utilization(6,5)!=-1)return 1;
+    History high{{1000,{94}},{2000,{95}},{3000,{97}},{6000,{100}}};
+    auto events=anomalies(high,Rules{});
+    if(events.size()!=1||events.front().peak!=97||events.front().last!=3000)return 10;
     Stream stream;
     stream.present(10000);stream.present(210000);
     if(stream.intervals.size()!=1||stream.intervals.back()!=20)return 8;
