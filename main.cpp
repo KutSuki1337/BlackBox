@@ -62,6 +62,7 @@ int WINAPI WinMain(HINSTANCE,HINSTANCE,LPSTR args,int)
         return 2;
     const bool smoke = strcmp(args, "--smoke-test") == 0;
     ImVec4 clear_color{};
+    bb::Recorder recorder(smoke);
     // Main loop
     bool done = false;
     while (!done)
@@ -101,7 +102,7 @@ int WINAPI WinMain(HINSTANCE,HINSTANCE,LPSTR args,int)
         ImGui_ImplWin32_NewFrame();
         ImGui::NewFrame();
 
-        ui::draw(hwnd);
+        ui::draw(hwnd,recorder);
         // Rendering
         ImGui::Render();
         const float clear_color_with_alpha[4] = { clear_color.x * clear_color.w, clear_color.y * clear_color.w, clear_color.z * clear_color.w, clear_color.w };
@@ -222,4 +223,5 @@ LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
     }
     return ::DefWindowProcW(hWnd, msg, wParam, lParam);
 }
+
 

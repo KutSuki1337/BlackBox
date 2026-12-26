@@ -1,17 +1,182 @@
 #pragma once
-#include <windows.h>
+#include "recorder.hpp"
 #include "imgui.h"
+#include <cmath>
+#include <ctime>
+#include <format>
+#include <string>
 namespace ui {
+using namespace ImGui;
+using namespace bb;
+using namespace std;
+constexpr ImU32 bg=IM_COL32(13,16,22,255),panel=IM_COL32(22,27,36,255);
+constexpr ImU32 border=IM_COL32(45,53,67,255),soft=IM_COL32(156,170,191,255);
+constexpr ImU32 white=IM_COL32(237,242,250,255),orange=IM_COL32(255,154,88,255);
+constexpr ImU32 colors[]={orange,IM_COL32(104,177,255,255),IM_COL32(169,143,255,255),IM_COL32(70,219,179,255)};
+constexpr const char* names[]={"CPU","Memory","Disk I/O","Network"};
+constexpr const char* labels[]={"Processor load","Physical memory in use","Disk reads + writes","Network receive + send"};
+inline ImFont *body,*bold,*big,*captionFont;
 inline void theme(){
-    ImGui::GetIO().IniFilename=nullptr;
-    ImGui::StyleColorsDark();
+    auto& io=GetIO();io.IniFilename=nullptr;
+    auto font=[&](const char* name,float px){
+        auto f=io.Fonts->AddFontFromFileTTF(name,px);
+        return f?f:io.Fonts->AddFontDefault();
+    };
+    body=font("C:/Windows/Fonts/segoeui.ttf",17);
+    bold=font("C:/Windows/Fonts/seguisb.ttf",21);
+    big=font("C:/Windows/Fonts/seguisb.ttf",32);
+    captionFont=font("C:/Windows/Fonts/segoeui.ttf",15);
+    auto& s=GetStyle();
+    s.WindowPadding={0,0};s.WindowBorderSize=0;
+    s.Colors[ImGuiCol_WindowBg]=ColorConvertU32ToFloat4(bg);
+    s.Colors[ImGuiCol_PopupBg]=ColorConvertU32ToFloat4(panel);
+    s.PopupRounding=6;
 }
-inline void draw(HWND){
-    ImGui::SetNextWindowPos({0,0});
-    ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
-    ImGui::Begin("BlackBox",nullptr,ImGuiWindowFlags_NoDecoration);
-    ImGui::Text("BlackBox | Windows %d-bit",int(sizeof(void*)*8));
-    ImGui::Text("Uptime: %llu seconds",GetTickCount64()/1000);
-    ImGui::End();
+inline ImDrawList* dl;
+inline void text(float x,float y,const string& t,ImU32 c=white,ImFont* f=body,bool right=false){
+    float px=f->FontSize;
+    if(right)x-=f->CalcTextSizeA(px,FLT_MAX,0,t.c_str()).x;
+    dl->AddText(f,px,{roundf(x),roundf(y)},c,t.c_str());
+}
+inline void box(float x,float y,float w,float h,ImU32 fill=panel,ImU32 line=border){
+    dl->AddRectFilled({x,y},{x+w,y+h},fill,10);
+    dl->AddRect({x,y},{x+w,y+h},line,10);
+}
+inline bool button(float x,float y,float w,string title,bool selected=false){
+    SetCursorScreenPos({x,y});
+    bool pressed=InvisibleButton(title.c_str(),{w,34});
+    box(x,y,w,34,selected?orange:IsItemHovered()?border:panel,selected?orange:border);
+    text(x+(w-CalcTextSize(title.c_str()).x)/2,y+8,title,selected?bg:white);
+    return pressed;
+}
+inline string stamp(long long ms){
+    time_t t=ms/1000;tm local{};
+    localtime_s(&local,&t);
+    char out[16]{};
+    strftime(out,sizeof out,"%H:%M:%S",&local);
+    return out;
+}
+inline string number(double v){
+    return v<0?"--":format("{:.{}f}",v,v>0&&v<1?2:1);
+}
+inline string unit(int i){return i<2?"%":"MiB/s";}
+struct Stats {
+    int count{};
+    double sum{},peak{-1},low{-1};
+    long long peakAt{};
+    void add(double v,long long at){
+        if(v<0)return;
+        if(!count||v<low)low=v;
+        if(v>peak){peak=v;peakAt=at;}
+        sum+=v;++count;
+    }
+};
+inline void curve(const History& data,int id,long long end,int seconds,double top,float x,float y,float w,float h){
+    auto c=colors[id];
+    auto fade=(c&0xffffff)|0x44000000;
+    auto clear=c&0xffffff;
+    long long start=end-seconds*1000LL,last=0;
+    ImVec2 prev;
+    dl->PushClipRect({x-2,y-2},{x+w+3,y+h+3},true);
+    for(auto& row:data){
+        auto v=row.value[id];
+        if(row.time<start||v<0)continue;
+        ImVec2 p{x+w*float(row.time-start)/(seconds*1000),y+h*(1-float(v/top))};
+        if(last&&row.time-last<1800){
+            dl->AddRectFilledMultiColor({prev.x,min(p.y,prev.y)},{p.x,y+h},fade,fade,clear,clear);
+            dl->AddLine(prev,p,c,2);
+        }else dl->AddCircleFilled(p,2,c);
+        prev=p;last=row.time;
+    }
+    if(last)dl->AddCircleFilled(prev,3,c);
+    dl->PopClipRect();
+}
+inline void draw(HWND owner,Recorder& recorder){
+    static History data;
+    static unsigned revision=0;
+    static int id=0,span=60;
+    recorder.refresh(data,revision);
+    auto size=GetIO().DisplaySize;
+    SetNextWindowPos({0,0});SetNextWindowSize(size);
+    Begin("BlackBox",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoScrollWithMouse);
+    dl=GetWindowDrawList();
+    float W=size.x,H=size.y;
+    bool live=recorder.recording();
+    long long end=data.empty()?bb::now():data.back().time;
+    long long start=end-span*1000LL;
+    Stats stats[4];
+    for(auto& s:data)if(s.time>=start)
+        for(int i=0;i<4;i++)stats[i].add(s.value[i],s.time);
+    dl->AddRectFilled({26,18},{62,54},orange,9);
+    for(int i=0;i<4;i++){
+        float height=array<float,4>{10,22,15,7}[i];
+        dl->AddLine({35.f+6*i,36-height/2},{35.f+6*i,36+height/2},bg,3);
+    }
+    text(74,21,"BlackBox",white,bold);
+    text(185,26,"/    Performance recorder",soft);
+    dl->AddCircleFilled({W-359,36},4,live?colors[3]:orange);
+    text(W-347,27,live?"Recording":"Paused",live?colors[3]:orange);
+    if(button(W-237,19,88,live?"Pause":"Resume"))recorder.toggle();
+    dl->AddLine({0,72},{W,72},border);
+    text(26,90,"System overview",white,bold);
+    text(W-26,94,"Local time   /   "+stamp(end),soft,body,true);
+    float card=(W-94)/4;
+    for(int i=0;i<4;i++){
+        float x=26+i*(card+14);
+        SetCursorScreenPos({x,129});
+        if(InvisibleButton(names[i],{card,137}))id=i;
+        box(x,129,card,137,IsItemHovered()?IM_COL32(30,36,47,255):panel,id==i?colors[i]:border);
+        dl->AddCircleFilled({x+21,152},4,colors[i]);
+        text(x+33,142,names[i]);
+        text(x+card-16,143,unit(i),soft,captionFont,true);
+        text(x+16,164,number(data.empty()?-1:data.back().value[i]),white,big);
+        curve(data,i,end,span,i<2?100:max(.01,stats[i].peak*1.1),x+17,209,card-34,40);
+    }
+    float split=W-295,bottom=H-62;
+    box(26,284,split-40,bottom-284);
+    text(46,301,labels[id],white,bold);
+    int slot=0;
+    for(auto [s,label]:{pair{60,"1 min"},pair{300,"5 min"},pair{1800,"30 min"}}){
+        if(button(split-244+72.f*slot++,296,65,label,s==span))span=s;
+    }
+    auto& stat=stats[id];
+    float x=96,y=365,w=split-144,h=bottom-y-48;
+    double top=id<2?100:max(.01,stat.peak*1.1);
+    for(int j=0;j<=4;j++){
+        float gy=y+h*j/4;
+        dl->AddLine({x,gy},{x+w,gy},border);
+        text(x-12,gy-8,id<2?to_string(100-j*25):format("{:.3g}",top*(4-j)/4),soft,captionFont,true);
+        float gx=x+(w-58)*j/4;
+        text(gx,y+h+14,stamp(start+span*250LL*j),soft,captionFont);
+    }
+    curve(data,id,end,span,top,x,y,w,h);
+    if(!stat.count)text(x+15,y+20,"Waiting for a valid sample...",soft);
+    if(IsMouseHoveringRect({x,y},{x+w,y+h})){
+        auto mx=GetIO().MousePos.x;
+        long long time=start+llround((mx-x)/w*span*1000);
+        dl->AddLine({mx,y},{mx,y+h},soft);
+        auto it=lower_bound(data.begin(),data.end(),time,[](auto& sample,long long t){return sample.time<t;});
+        if(it!=data.begin()&&(it==data.end()||time-prev(it)->time<it->time-time))--it;
+        if(it!=data.end()&&abs(it->time-time)<900){
+            BeginTooltip();
+            Text("   %s   ",stamp(it->time).c_str());
+            for(int i=0;i<4;i++)TextColored(ColorConvertU32ToFloat4(colors[i]),"   %-9s  %s %s   ",names[i],number(it->value[i]).c_str(),unit(i).c_str());
+            EndTooltip();
+        }else SetTooltip("  No sample at %s  ",stamp(time).c_str());
+    }
+    box(split,284,W-split-26,bottom-284);
+    text(split+20,301,"Window statistics",white,bold);
+    text(split+20,337,string(names[id])+"   /   "+to_string(stat.count)+" samples",soft);
+    int line=0;
+    for(auto [label,v]:{pair{"Average",stat.count?stat.sum/stat.count:-1.0},pair{"Peak",stat.peak},pair{"Minimum",stat.low}}){
+        float at=378+line++*45.f;
+        text(split+20,at,label,soft);
+        text(W-46,at,number(v)+" "+unit(id),colors[id],body,true);
+        dl->AddLine({split+20,at+31},{W-46,at+31},border);
+    }
+    text(split+20,515,stat.count?"Peak at "+stamp(stat.peakAt):"No valid samples",soft,captionFont);
+    text(26,H-39,recorder.storing()?"Local SQLite   /   30 min retention":"Memory only   /   storage unavailable",soft,captionFont);
+    text(W-26,H-39,"1 s interval    /    Windows "+to_string(sizeof(void*)*8)+"-bit    /    v0.1.0",soft,captionFont,true);
+    End();
 }
 }
