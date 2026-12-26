@@ -329,11 +329,15 @@ inline void gaming(HWND owner,float W,float H){
 }
 inline int page=0;
 inline void draw(HWND owner,Recorder& recorder){
-    static History data;
+    static History personal;
     static unsigned revision=0;
+    static History snapshot;
+    static bool machine=false;
+    static string serviceError;
     static int id=0,span=60;
     static vector<Task> tasks;
-    recorder.refresh(data,revision,&tasks);
+    recorder.refresh(personal,revision,&tasks);
+    auto& data=machine?snapshot:personal;
     auto size=GetIO().DisplaySize;
     SetNextWindowPos({0,0});SetNextWindowSize(size);
     Begin("BlackBox",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoScrollWithMouse);
@@ -351,9 +355,22 @@ inline void draw(HWND owner,Recorder& recorder){
         dl->AddLine({35.f+6*i,36-height/2},{35.f+6*i,36+height/2},bg,3);
     }
     text(74,21,"BlackBox",white,bold);
-    text(185,26,"/    Performance recorder",soft);
+    if(button(185,19,164,machine?"Return to live":"Service snapshot",machine)){
+        serviceError.clear();
+        if(machine)machine=false;
+        else try{
+            snapshot=Store(machineHistory(),Mode::snapshot).read(bb::now());
+            if(snapshot.empty())throw runtime_error("No samples from the service in the last 30 minutes.");
+            machine=true;page=0;
+        }catch(const exception& e){serviceError=e.what();OpenPopup("Service history");}
+    }
+    if(BeginPopup("Service history")){
+        Text("   %s   ",serviceError.c_str());
+        if(Button("Close"))CloseCurrentPopup();
+        EndPopup();
+    }
     dl->AddCircleFilled({W-359,36},4,live?colors[3]:orange);
-    text(W-347,27,live?"Recording":"Paused",live?colors[3]:orange);
+    text(W-347,27,live?"Local live":"Paused",live?colors[3]:orange);
     if(button(W-237,19,88,live?"Pause":"Resume"))recorder.toggle();
     if(button(W-139,19,113,"Export CSV")&&!data.empty())exportWindow(owner,data,start);
     dl->AddLine({0,72},{W,72},border);
@@ -421,7 +438,7 @@ inline void draw(HWND owner,Recorder& recorder){
         dl->AddLine({split+20,at+31},{W-46,at+31},border);
     }
     text(split+20,515,stat.count?"Peak at "+stamp(stat.peakAt):"No valid samples",soft,captionFont);
-    text(26,H-39,recorder.storing()?"Local SQLite   /   30 min retention":"Memory only   /   storage unavailable",soft,captionFont);
+    text(26,H-39,machine?"Service snapshot   /   local process and latency views stay live":recorder.storing()?"Local SQLite   /   30 min retention":"Memory only   /   storage unavailable",soft,captionFont);
     text(W-26,H-39,"1 s interval    /    Windows "+to_string(sizeof(void*)*8)+"-bit    /    v0.1.0",soft,captionFont,true);
     End();
 }

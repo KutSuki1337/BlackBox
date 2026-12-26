@@ -19,3 +19,5 @@ set_tests_properties(first_frame PROPERTIES TIMEOUT 20)
 
 add_executable(check_counters tests.cpp)
 add_test(NAME counters COMMAND check_counters)
+add_executable(BlackBoxService service.cpp)
+add_test(NAME service_storage COMMAND BlackBoxService --self-test)
