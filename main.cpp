@@ -62,6 +62,7 @@ int WINAPI WinMain(HINSTANCE,HINSTANCE,LPSTR args,int)
         return 2;
     const bool smoke = strcmp(args, "--smoke-test") == 0;
     ImVec4 clear_color{};
+    if(!smoke)ui::rules=bb::loadRules();
     bb::Recorder recorder(smoke);
     // Main loop
     bool done = false;
@@ -223,5 +224,3 @@ LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
     }
     return ::DefWindowProcW(hWnd, msg, wParam, lParam);
 }
-
-

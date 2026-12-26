@@ -3,7 +3,7 @@
 #include "export.hpp"
 #include "imgui.h"
 #include "frames.hpp"
-#include "analysis.hpp"
+#include "settings.hpp"
 #include "failures.hpp"
 #include <cmath>
 #include <ctime>
@@ -197,6 +197,29 @@ inline void latencyPane(Recorder& recorder,float W,float H){
     if(!j)text(46,493,"No paired Present calls in this trace.",soft);
 }
 inline Rules rules;
+inline void settings(float W){
+    static string msg;
+    box(26,140,W-52,425);
+    text(46,161,"Detection thresholds",white,bold);
+    text(46,199,"Changes apply immediately to the loaded history. Save to reuse these limits at startup.",soft);
+    int line=0;
+    auto setting=[&](const char* title,int& v,int low,int high,const char* fmt){
+        float at=242+line++*42.f;
+        text(46,at+3,title);
+        SetCursorScreenPos({285,at});
+        SetNextItemWidth(W-356);
+        if(SliderInt((string("##")+title).c_str(),&v,low,high,fmt,ImGuiSliderFlags_AlwaysClamp))msg="Unsaved settings";
+    };
+    setting("CPU load",rules.cpu,1,100,"%d %%");
+    setting("Physical memory",rules.ram,1,100,"%d %%");
+    setting("GPU engine",rules.gpu,1,100,"%d %%");
+    setting("GPU temperature",rules.temp,30,120,"%d C");
+    setting("Consecutive samples",rules.hold,1,60,"%d");
+    setting("Slow frame threshold",rules.stutter,8,250,"%d ms");
+    if(button(46,510,130,"Save settings",true))msg=saveRules(rules)?"Settings saved":"Could not write settings";
+    if(button(189,510,157,"Restore defaults")){rules={};msg="Defaults loaded. Save to keep them.";}
+    text(370,517,msg,soft);
+}
 inline string reason(int metric){
     switch(metric){case 0:return "CPU saturation";case 1:return "Memory pressure";case 4:return "GPU saturation";default:return "GPU temperature";}
 }
@@ -374,15 +397,16 @@ inline void draw(HWND owner,Recorder& recorder){
     if(button(W-237,19,88,live?"Pause":"Resume"))recorder.toggle();
     if(button(W-139,19,113,"Export CSV")&&!data.empty())exportWindow(owner,data,start);
     dl->AddLine({0,72},{W,72},border);
-    constexpr const char* pages[]={"Overview","Hardware","Processes","Latency","Incidents","Failures","Gaming"};
+    constexpr const char* pages[]={"Overview","Hardware","Processes","Latency","Incidents","Failures","Gaming","Settings"};
     for(int i=0;i<int(std::size(pages));i++)if(button(26+111.f*i,84,104,pages[i],page==i))page=i;
+    if(page==7){settings(W);End();return;}
     if(page==6){gaming(owner,W,H);End();return;}
     if(page==5){crashPane(data,W,H);End();return;}
     if(page==4){incidents(data,W,H);End();return;}
     if(page==3){latencyPane(recorder,W,H);End();return;}
     if(page==2){processes(tasks,W,H);End();return;}
     if(page==1){hardware(data,end,W);End();return;}
-    text(W-26,94,stamp(end),soft,body,true);
+    if(W>1040)text(W-26,94,stamp(end),soft,body,true);
     float card=(W-94)/4;
     for(int i=0;i<4;i++){
         float x=26+i*(card+14);

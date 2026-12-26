@@ -3,7 +3,7 @@
 #include "export.hpp"
 #include <sstream>
 #include "frames.hpp"
-#include "analysis.hpp"
+#include "settings.hpp"
 #include "failures.hpp"
 #include <cstdio>
 int main(){
@@ -14,6 +14,8 @@ int main(){
     DWORD error{};auto log=failures(error);
     printf("Event log %zu rows, status %lu\n",log.size(),error);
     if(error==ERROR_EVT_INVALID_QUERY)return 12;
+    std::istringstream cfg("40 50 60 70 8 25"),invalid("80 40 95 70 0 25");
+    if(readRules(cfg).gpu!=60||readRules(invalid).hold!=3)return 14;
     History high{{1000,{94}},{2000,{95}},{3000,{97}},{6000,{100}}};
     auto events=anomalies(high,Rules{});
     if(events.size()!=1||events.front().peak!=97||events.front().last!=3000)return 10;
