@@ -4,10 +4,16 @@
 #include <sstream>
 #include "trace.hpp"
 #include "analysis.hpp"
+#include "failures.hpp"
 #include <cstdio>
 int main(){
     using namespace bb;
     if(utilization(25,100)!=75||utilization(0,0)!=-1||utilization(6,5)!=-1)return 1;
+    std::vector<Failure> logs{{0,false,"test","lib","8000"},{1,false,"test","lib","8000"},{2,true,"test","--","--"}};
+    if(repeats(logs,logs[0])!=2)return 11;
+    DWORD error{};auto log=failures(error);
+    printf("Event log %zu rows, status %lu\n",log.size(),error);
+    if(error==ERROR_EVT_INVALID_QUERY)return 12;
     History high{{1000,{94}},{2000,{95}},{3000,{97}},{6000,{100}}};
     auto events=anomalies(high,Rules{});
     if(events.size()!=1||events.front().peak!=97||events.front().last!=3000)return 10;

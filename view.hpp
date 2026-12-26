@@ -4,6 +4,7 @@
 #include "imgui.h"
 #include "trace.hpp"
 #include "analysis.hpp"
+#include "failures.hpp"
 #include <cmath>
 #include <ctime>
 #include <format>
@@ -220,6 +221,49 @@ inline void incidents(const History& data,float W,float H){
     }
     if(events.empty())text(38,292,"No sustained threshold crossings in the recorded history.",soft);
 }
+inline string dateTime(long long time){
+    time_t t=time/1000;tm local{};
+    localtime_s(&local,&t);
+    char out[32]{};
+    strftime(out,sizeof out,"%Y-%m-%d %H:%M:%S",&local);
+    return out;
+}
+inline DWORD logError=0;
+inline vector<Failure> logRows;
+inline bool logLoaded=false;
+inline void crashPane(const History& history,float W,float H){
+    text(26,146,"Application failures",white,bold);
+    if(button(W-135,137,109,"Refresh")||!logLoaded){
+        logRows=failures(logError);logLoaded=true;
+    }
+    text(26,183,logError?"Application log error "+to_string(logError):"Last 7 days   /   up to 200 events   /   matching app, module and code grouped by count",soft);
+    SetCursorScreenPos({26,225});
+    if(BeginTable("failures",6,ImGuiTableFlags_RowBg|ImGuiTableFlags_Resizable|ImGuiTableFlags_ScrollY,{W-52,H-287})){
+        TableSetupScrollFreeze(0,1);
+        TableSetupColumn("Local time",ImGuiTableColumnFlags_WidthFixed,160);
+        TableSetupColumn("Event",ImGuiTableColumnFlags_WidthFixed,80);
+        TableSetupColumn("Application");TableSetupColumn("Module");
+        TableSetupColumn("Exception",ImGuiTableColumnFlags_WidthFixed,104);
+        TableSetupColumn("Matches",ImGuiTableColumnFlags_WidthFixed,74);
+        TableHeadersRow();
+        for(auto& row:logRows){
+            TableNextColumn();TextUnformatted(dateTime(row.time).c_str());
+            if(IsItemHovered()){
+                auto it=lower_bound(history.begin(),history.end(),row.time,[](const Sample& s,long long t){return s.time<t;});
+                if(it!=history.begin()&&(it==history.end()||it->time>row.time))--it;
+                if(it!=history.end()&&abs(it->time-row.time)<2000)
+                    SetTooltip("  CPU %s%%   RAM %s%%   GPU %s%%  ",number(it->value[0]).c_str(),number(it->value[1]).c_str(),number(it->value[4]).c_str());
+                else SetTooltip("  No nearby sample  ");
+            }
+            TableNextColumn();TextColored(ColorConvertU32ToFloat4(row.hang?colors[1]:orange),"%s",row.hang?"Hang":"Crash");
+            for(auto& t:{row.app,row.module,row.code}){TableNextColumn();TextUnformatted(t.c_str());if(IsItemHovered())SetTooltip("%s",t.c_str());}
+            TableNextColumn();Text("%d",repeats(logRows,row));
+        }
+        EndTable();
+    }
+    if(!logError&&logRows.empty())text(38,289,"No application error or hang events in the last week.",soft);
+    text(26,H-39,"Hover over the event time to inspect a nearby sample. Event time can differ from fault time.",soft,captionFont);
+}
 inline int page=0;
 inline void draw(HWND owner,Recorder& recorder){
     static History data;
@@ -250,8 +294,9 @@ inline void draw(HWND owner,Recorder& recorder){
     if(button(W-237,19,88,live?"Pause":"Resume"))recorder.toggle();
     if(button(W-139,19,113,"Export CSV")&&!data.empty())exportWindow(owner,data,start);
     dl->AddLine({0,72},{W,72},border);
-    constexpr const char* pages[]={"Overview","Hardware","Processes","Latency","Incidents"};
+    constexpr const char* pages[]={"Overview","Hardware","Processes","Latency","Incidents","Failures"};
     for(int i=0;i<int(std::size(pages));i++)if(button(26+111.f*i,84,104,pages[i],page==i))page=i;
+    if(page==5){crashPane(data,W,H);End();return;}
     if(page==4){incidents(data,W,H);End();return;}
     if(page==3){latencyPane(recorder,W,H);End();return;}
     if(page==2){processes(tasks,W,H);End();return;}
