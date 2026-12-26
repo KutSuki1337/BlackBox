@@ -84,7 +84,15 @@ inline void curve(const History& data,int id,long long end,int seconds,double to
         if(row.time<start||v<0)continue;
         ImVec2 p{x+w*float(row.time-start)/(seconds*1000),y+h*(1-float(v/top))};
         if(last&&row.time-last<1800){
-            dl->AddRectFilledMultiColor({prev.x,min(p.y,prev.y)},{p.x,y+h},fade,fade,clear,clear);
+            // Follow the slope of each sample pair, including sharp peaks.
+            auto uv=GetFontTexUvWhitePixel();
+            dl->PrimReserve(6,4);
+            auto first=dl->_VtxCurrentIdx;
+            for(int offset:{0,1,2,0,2,3})dl->PrimWriteIdx(ImDrawIdx(first+offset));
+            dl->PrimWriteVtx(prev,uv,fade);
+            dl->PrimWriteVtx(p,uv,fade);
+            dl->PrimWriteVtx({p.x,y+h},uv,clear);
+            dl->PrimWriteVtx({prev.x,y+h},uv,clear);
             dl->AddLine(prev,p,c,2);
         }else dl->AddCircleFilled(p,2,c);
         prev=p;last=row.time;
@@ -182,4 +190,5 @@ inline void draw(HWND owner,Recorder& recorder){
     End();
 }
 }
+
 
