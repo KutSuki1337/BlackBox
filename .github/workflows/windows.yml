@@ -24,7 +24,7 @@ jobs:
       - shell: pwsh
         run: |
           Compress-Archive -Path build/Release/BlackBox.exe,README.md,LICENSE,IMGUI-LICENSE.txt -DestinationPath BlackBox-${{ matrix.arch }}.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: BlackBox-${{ matrix.arch }}
           path: BlackBox-*.zip
