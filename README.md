@@ -1,54 +1,47 @@
 # BlackBox
 
 [![Windows CI](https://github.com/KutSuki1337/BlackBox/actions/workflows/windows.yml/badge.svg)](https://github.com/KutSuki1337/BlackBox/actions/workflows/windows.yml)
-[Builds](https://github.com/KutSuki1337/BlackBox/actions/workflows/windows.yml) · [Report a problem](https://github.com/KutSuki1337/BlackBox/issues/new/choose) · [Contribute](CONTRIBUTING.md)
+[Download](https://github.com/KutSuki1337/BlackBox/releases/latest) | [Report an issue](https://github.com/KutSuki1337/BlackBox/issues/new/choose) | [Contribute](CONTRIBUTING.md)
 
-A local Windows performance recorder. Look back at the last 30 minutes of system activity, compare four counters at a specific instant, and export a time window for analysis.
+BlackBox records the last 30 minutes of Windows performance data locally. Use it to compare a freeze or slow frame with changes in resource use.
 
-## Quick start
+## First recording
 
-Download a Windows build from a completed Actions run. Extract the archive and launch BlackBox.exe on Windows 10 or 11. The x86 build targets 32-bit Windows. Prefer x64 on 64-bit systems. No service, driver, administrator privileges or account required by the app.
+Extract the x64 archive on 64-bit Windows 10 or 11, or x86 on 32-bit Windows 10. Run BlackBox.exe. Leave it running while reproducing a slowdown. Allow two samples for rate counters to warm up.
 
-1. Recording starts at launch. Allow two samples for rate counters to warm up.
-2. Select a metric card, then choose **1 min**, **5 min** or **30 min**. Hover over the chart to see all readings together.
-3. Choose **Pause** to freeze the window or **Resume** to continue. Minimized windows keep collecting. Closing BlackBox stops collection.
-4. **Export CSV** saves all four metrics from the displayed interval. The first column is Unix time in milliseconds. Empty values mean no valid reading. Graph labels use local time.
+1. Pause the personal recording. Use Overview to inspect CPU, memory, disk and network activity around the slowdown.
+2. Check Hardware for the busiest GPU engine, dedicated video memory, GPU temperature and CPU, GPU and memory clocks. Driver support varies. Missing readings appear as dashes.
+3. Review Incidents for sustained threshold crossings. Adjust the limits in Settings and save them for future sessions.
+4. In Failures, hover over a timestamp to compare a Windows crash or hang event with nearby samples. The log covers up to 200 events in seven days. Event times may lag the actual failure.
+5. Export the selected time window as CSV or save a standalone HTML report of the loaded history with trends and incidents.
 
-## What is measured
+## Live diagnostics
 
-| Card | Unit | Source and interpretation |
-| --- | --- | --- |
-| CPU | % | Busy fraction from deltas of GetSystemTimes. On machines with more than 64 logical CPUs this can reflect a single processor group. |
-| Memory | % | Physical memory in use from GlobalMemoryStatusEx. |
-| Disk I/O | MiB/s | PhysicalDisk total bytes per second across reads and writes. |
-| Network | MiB/s | Sum of Network Interface bytes per second in both directions. Virtual adapters can count the same traffic twice. |
+Processes shows the latest CPU, working set, I/O, thread and handle counts. Filter by name and sort by column. Access to some processes is limited by Windows.
 
-Samples are taken roughly once a second on a separate thread. Very short spikes can be missed. Windows performance counter availability varies. Missing data is excluded from statistics and displayed as gaps. These counters describe system activity and do not identify a process or prove the cause of a slowdown.
+Latency tracks DPC and interrupt load and disk transfer latency. Start a live DXGI ETW session with tracing privileges or open an ETL containing DXGI Present events. Paired events measure time spent in Present. DPC and interrupt percentages measure CPU time.
 
-## Local history
+Gaming analyzes Present intervals by process and swap chain. Select a stream to inspect FPS, p99 frame time and slow frames. You can also import PresentMon CSV with MsBetweenPresents or FrameTime (up to 32 MiB). Analysis retains up to 1,800 intervals per stream for up to 64 streams. Presentation cadence can differ from on-screen refresh.
 
-BlackBox stores timestamps and four aggregate values in %LOCALAPPDATA%\BlackBox\history.sqlite3 using the Windows SQLite library. It does not record screen contents, filenames, packet contents or keystrokes. There is no remote upload. The two builds share the same history. Run one instance at a time.
+## Storage and optional background recording
 
-The application prunes rows older than 30 minutes during recording. While closed, existing files stay on disk. For a fresh start, close BlackBox and remove its history.sqlite3 file and any matching -wal and -shm sidecars. If the database cannot be opened, the footer indicates memory-only recording.
+Personal history uses %LOCALAPPDATA%\BlackBox\history.sqlite3. The recorder samples aggregate metrics roughly once a second. Process lists and frame traces stay out of the history database.
+
+For recording across sign-outs, open elevated PowerShell in the extracted directory and run `.\Service.ps1 Install`. The automatic BlackBoxRecorder service runs as LocalService and stores aggregate samples in %ProgramData%\BlackBoxRecorder\system.sqlite3. Select Service snapshot to load a read-only copy of recent readings. Pausing the desktop recorder leaves the service running.
+
+Run `.\Service.ps1 Remove` from elevated PowerShell to unregister the service. Existing history is retained.
 
 ## Build and test
 
-Install Git, CMake 3.24+, Visual Studio 2022 or newer with Desktop development with C++ and a Windows SDK containing WinSQLite3. CMake downloads a pinned Dear ImGui revision on the first configure.
+Use Visual Studio 2022 with Desktop development with C++, a recent Windows SDK, Git and CMake 3.24 or newer. CMake fetches a pinned Dear ImGui revision.
 
 ~~~powershell
 cmake -S . -B build64 -A x64
 cmake --build build64 --config Release --parallel
 ctest --test-dir build64 -C Release --output-on-failure
-.\build64\Release\BlackBox.exe
 ~~~
 
-For x86, use a separate build directory and -A Win32. Tests check the first rendered frame, counter calculations and live sampling, database retention, pausing and CSV encoding. Tests use an in-memory database.
-
-## Project status
-
-The first preview focuses on system-wide history. Per-process attribution, GPU metrics, ETW traces, crash dumps and a background service are outside this build.
-
-Pull requests and application changes on main run the Windows build matrix. A matching version tag such as v0.1.0 publishes both tested archives with RELEASE.md and SHA256SUMS.txt. Manual runs only build and test branches.
+For x86 use a separate directory and -A Win32. Windows CI builds both targets. Push builds also exercise ETW session startup and service installation on hosted runners. A matching version tag or an explicit release commit on main publishes both archives with SHA256SUMS.txt after tests pass.
 
 ## License
 
