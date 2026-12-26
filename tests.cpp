@@ -7,8 +7,16 @@
 #include "report.hpp"
 #include "failures.hpp"
 #include <cstdio>
-int main(){
+int main(int argc,char** argv){
     using namespace bb;
+    if(argc==2 && std::string(argv[1])=="--etw-test"){
+        Trace live;
+        live.start();
+        Sleep(1500);
+        live.stop();
+        printf("DXGI session status %lu\n",live.error());
+        return live.error()?1:0;
+    }
     if(utilization(25,100)!=75||utilization(0,0)!=-1||utilization(6,5)!=-1)return 1;
     std::vector<Failure> logs{{0,false,"test","lib","8000"},{1,false,"test","lib","8000"},{2,true,"test","--","--"}};
     if(repeats(logs,logs[0])!=2)return 11;

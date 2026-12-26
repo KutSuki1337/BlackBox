@@ -21,6 +21,9 @@ jobs:
       - run: cmake -S . -B build -A ${{ matrix.platform }}
       - run: cmake --build build --config Release --parallel
       - run: ctest --test-dir build -C Release --output-on-failure
+      - name: Check live DXGI session lifecycle
+        if: github.event_name != 'pull_request'
+        run: ./build/Release/check_counters.exe --etw-test
       - name: Exercise Windows service on the hosted runner
         if: github.event_name != 'pull_request'
         shell: pwsh
