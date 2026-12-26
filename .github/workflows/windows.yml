@@ -46,7 +46,8 @@ jobs:
           path: BlackBox-*.zip
   release:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release: publish v'))
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release: publish v'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
