@@ -1,0 +1,19 @@
+cmake_minimum_required(VERSION 3.24)
+project(BlackBox VERSION 0.1.0 LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+include(FetchContent)
+FetchContent_Declare(imgui GIT_REPOSITORY https://github.com/ocornut/imgui.git GIT_TAG f5befd2d29e66809cd1110a152e375a7f1981f06)
+FetchContent_MakeAvailable(imgui)
+set(i ${imgui_SOURCE_DIR})
+add_library(gui STATIC ${i}/imgui.cpp ${i}/imgui_widgets.cpp ${i}/imgui_tables.cpp ${i}/imgui_draw.cpp ${i}/backends/imgui_impl_win32.cpp ${i}/backends/imgui_impl_dx11.cpp)
+target_include_directories(gui PUBLIC ${i} ${i}/backends)
+add_executable(BlackBox WIN32 main.cpp)
+target_link_libraries(BlackBox PRIVATE gui d3d11 d3dcompiler dwmapi)
+enable_testing()
+
+
+add_test(NAME first_frame COMMAND BlackBox --smoke-test)
+set_tests_properties(first_frame PROPERTIES TIMEOUT 20)
+
