@@ -2,7 +2,7 @@
 #include "recorder.hpp"
 #include "export.hpp"
 #include <sstream>
-#include "trace.hpp"
+#include "frames.hpp"
 #include "analysis.hpp"
 #include "failures.hpp"
 #include <cstdio>
@@ -17,6 +17,10 @@ int main(){
     History high{{1000,{94}},{2000,{95}},{3000,{97}},{6000,{100}}};
     auto events=anomalies(high,Rules{});
     if(events.size()!=1||events.front().peak!=97||events.front().last!=3000)return 10;
+    std::istringstream csvTrace("ProcessID,SwapChainAddress,FrameTime\n1,0x1,10\n1,0x1,40\n2,0x2,16\n");
+    auto parsed=presentCsv(csvTrace);
+    auto pace=pacing(parsed.at(0),33);
+    if(parsed.size()!=2||pace.p99!=40||pace.stalls!=1||pace.fps!=40)return 13;
     Stream stream;
     stream.present(10000);stream.present(210000);
     if(stream.intervals.size()!=1||stream.intervals.back()!=20)return 8;

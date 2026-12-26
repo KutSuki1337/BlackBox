@@ -2,7 +2,7 @@
 #include "recorder.hpp"
 #include "export.hpp"
 #include "imgui.h"
-#include "trace.hpp"
+#include "frames.hpp"
 #include "analysis.hpp"
 #include "failures.hpp"
 #include <cmath>
@@ -264,6 +264,69 @@ inline void crashPane(const History& history,float W,float H){
     if(!logError&&logRows.empty())text(38,289,"No application error or hang events in the last week.",soft);
     text(26,H-39,"Hover over the event time to inspect a nearby sample. Event time can differ from fault time.",soft,captionFont);
 }
+inline vector<Stream> imported;
+inline bool csvMode=false;
+inline void gaming(HWND owner,float W,float H){
+    static int selected=0;
+    static string error;
+    if(button(26,139,145,"ETW streams",!csvMode)){csvMode=false;selected=0;error.clear();}
+    if(button(182,139,170,"PresentMon CSV",csvMode)){
+        wchar_t file[32768]{};
+        OPENFILENAMEW dialog{sizeof(dialog)};
+        dialog.hwndOwner=owner;dialog.lpstrFilter=L"PresentMon CSV\0*.csv\0";
+        dialog.lpstrFile=file;dialog.nMaxFile=32768;
+        dialog.Flags=OFN_FILEMUSTEXIST|OFN_NOCHANGEDIR;
+        if(GetOpenFileNameW(&dialog)){
+            try{
+                if(filesystem::file_size(file)>32*1024*1024)throw runtime_error("CSV exceeds 32 MiB");
+                ifstream in{filesystem::path(file)};
+                imported=presentCsv(in);csvMode=true;selected=0;error.clear();
+            }catch(const exception& e){error=e.what();}
+        }
+    }
+    if(!error.empty()){text(26,206,error,orange);return;}
+    auto list=csvMode?imported:trace.snapshot();
+    if(list.empty()){
+        box(26,199,W-52,188);
+        text(48,225,"Frame pacing",white,bold);
+        text(48,271,"Start live ETW or open a DXGI trace under Latency. You can also import a PresentMon CSV here.",soft);
+        text(48,310,"Choose a process and swap chain to inspect FPS, p99 frame time and slow frames.",soft);
+        return;
+    }
+    selected=clamp(selected,0,int(list.size())-1);
+    auto label=[](const Stream& s){return format("PID {}  /  0x{:X}",s.pid,s.chain);};
+    SetCursorScreenPos({373,140});SetNextItemWidth(315);
+    if(BeginCombo("Swap chain",label(list[selected]).c_str())){
+        for(int i=0;i<int(list.size());i++)if(Selectable(label(list[i]).c_str(),i==selected))selected=i;
+        EndCombo();
+    }
+    auto& s=list[selected];
+    auto p=pacing(s,rules.stutter);
+    float w=(W-94)/4;
+    int i=0;
+    for(auto [key,v]:{pair{"Average FPS",number(p.fps)},pair{"p99 frame time",number(p.p99)+" ms"},
+         pair{"Longest frame",number(p.peak)+" ms"},pair{"Slow frames",to_string(p.stalls)}}){
+        float x=26+i*(w+14);
+        box(x,203,w,108);text(x+17,218,key,soft);text(x+17,251,v,colors[i],big);++i;
+    }
+    box(26,334,W-52,H-389);
+    text(46,351,"Frame intervals",white,bold);
+    text(W-46,354,format("{} frames   /   threshold {} ms",s.intervals.size(),rules.stutter),soft,body,true);
+    float baseline=H-93,scale=(baseline-405)/float(max(p.peak,double(rules.stutter)*1.25));
+    float dx=(W-96)/max(1.f,float(s.intervals.size()));
+    float limit=baseline-scale*rules.stutter;
+    dl->AddLine({48,limit},{W-48,limit},orange);
+    int j=0;
+    for(double ms:s.intervals){
+        float x=48+dx*(j+++.5f);
+        dl->AddLine({x,baseline},{x,baseline-scale*float(ms)},ms>=rules.stutter?orange:colors[1],clamp(dx*.75f,1.f,6.f));
+    }
+    if(IsMouseHoveringRect({48,395},{W-48,baseline})&&!s.intervals.empty()){
+        auto k=min(s.intervals.size()-1,size_t((GetIO().MousePos.x-48)/dx));
+        SetTooltip("  Frame %d   %.2f ms  ",int(k+1),s.intervals[k]);
+    }
+    text(26,H-39,"Last 1,800 intervals per stream. Live ETW measures Present starts, not display scanout.",soft,captionFont);
+}
 inline int page=0;
 inline void draw(HWND owner,Recorder& recorder){
     static History data;
@@ -294,8 +357,9 @@ inline void draw(HWND owner,Recorder& recorder){
     if(button(W-237,19,88,live?"Pause":"Resume"))recorder.toggle();
     if(button(W-139,19,113,"Export CSV")&&!data.empty())exportWindow(owner,data,start);
     dl->AddLine({0,72},{W,72},border);
-    constexpr const char* pages[]={"Overview","Hardware","Processes","Latency","Incidents","Failures"};
+    constexpr const char* pages[]={"Overview","Hardware","Processes","Latency","Incidents","Failures","Gaming"};
     for(int i=0;i<int(std::size(pages));i++)if(button(26+111.f*i,84,104,pages[i],page==i))page=i;
+    if(page==6){gaming(owner,W,H);End();return;}
     if(page==5){crashPane(data,W,H);End();return;}
     if(page==4){incidents(data,W,H);End();return;}
     if(page==3){latencyPane(recorder,W,H);End();return;}
